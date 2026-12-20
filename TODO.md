@@ -270,7 +270,8 @@ WebMSX 実機挙動まで確認済み（フル幅・VSYNC・1タイル/frame 増
   縦STGが実機turboRで起動（2026-10-03）。SRAM全体バックアップ `~/turbor_dump/eseram_current_1M.bin`。
 - [x] **自動起動プロトタイプ（openMSX）**：ブートセクタ(sector0 @0x1E)でKEYBUFへ`RUN"GAME.BAS"`注入→
   boot時に自動実行、を小プログラムで実証（R0=6=SCREEN5到達）。
-- [ ] **ワンコマンド化**：`.msxb → GAME.BAS（stripComments＋CRLF＋Ctrl-Z）→ eseramair put` を1発に。
+- [x] **ワンコマンド化**：`.msxb → GAME.BAS（stripComments＋CRLF＋Ctrl-Z）→ eseramair put` を1発に
+  （`eseramair.mjs deploy` / 変換のみは `build`）。使い方は `docs/17-eseramair-deploy.md`。
 - [ ] **(重要) 転送前の安全確認UI**：FunctionBASICに取り込む際、転送ボタン押下時に
   「**MSXがディスクにアクセス中でないことを確認しましたか？**」の注意文言を出し、「続行」で転送開始。
   公式注意（Introduction.md: MSXアクセス中のPC操作は競合でデータ破損/暴走の恐れ）に対応。

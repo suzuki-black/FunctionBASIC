@@ -4,6 +4,22 @@
 バージョンは `editor/app.js` の `APP_VERSION` と `src-tauri/tauri.conf.json` の `version` に一致させる。
 0.1.44 以前の詳細は git 履歴を参照。
 
+## [0.3.1] - 2026-12-20
+
+### Security
+- **デスクトップ版（Tauri/Rust）の依存脆弱性を解消**：`cargo update` で RUSTSEC 7件を修正（`cargo audit` で 0 件確認）。
+  - `serde_json` 1.0.150 → 1.0.157（RUSTSEC-2026-0649/0650/0659：untrusted 入力でのスタックオーバーフロー等）
+  - `url` 2.5.8 → 2.5.9（RUSTSEC-2026-0592：ネスト `blob:` URL で `Url::origin()` がスタックオーバーフロー）
+  - `cookie` 0.18.1 → 0.18.4（RUSTSEC-2026-0594）
+  - `quick-xml` 0.39.4 → 0.41.0（RUSTSEC-2026-0194/0195：XML DoS）。`tauri` 2.11.3 → 2.13.1 の更新に伴い推移依存ごと昇格。
+  - 残る警告は zbus 系 unmaintained（Linux 専用・Mac 配布物に不在・脆弱性ではない）。ブラウザ版（GitHub Pages）は Rust/Node を含まないため元から非該当。
+
+### Added
+- **縦スクロールSTG 公開サンプル（「零の咆哮」の元ゲーム）**：`examples/vstg-fast.msxb`（`FAST_STGFRAME` 全ASM・turbo R ~48fps）と純BASIC twin `examples/vstg-basic.msxb`（素の PUT SPRITE＋R#23 ハードスクロール・~9fps）の対。BGM ライブラリ `examples/lib/vstg-bgm.msxb`（軍艦マーチ・瀬戸口藤吉 1900・PD）。README 英日に「目玉サンプル #3」を追加し [零の咆哮（BattleshipProtoR）](https://github.com/suzuki-black/BattleshipProtoR) へリンク。
+
+### Fixed
+- **diff ガイドのエラーコード誤記**（`docs/00-msx-basic-diff.md` / `.en.md`）：単行 IF のエラーを `E_SYNTAX` → `E_IF_SINGLE_LINE`、`GOTO`/`GOSUB` 行を存在しない `E_GOTO` → `E_SYNTAX` に修正（実装で裏取り）。
+
 ## [0.3.0] - 2026-12-20
 
 ### Added

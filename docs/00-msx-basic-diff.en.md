@@ -46,7 +46,7 @@ The transpiler **never silently mis-converts — it always reports an error.** R
 | Not available (MSX-BASIC) | Error | Structured replacement |
 | --- | --- | --- |
 | line numbers (`10 PRINT`) | — | don't write them; statements run in order |
-| `GOTO <line>` / `GOSUB <line>` | `E_GOTO` etc. | `FUNCTION` · `IF`/`FOR`/`WHILE` · `BREAK`/`CONTINUE` |
+| `GOTO <line>` / `GOSUB <line>` | `E_SYNTAX` | `FUNCTION` · `IF`/`FOR`/`WHILE` · `BREAK`/`CONTINUE` |
 | `ON x GOTO/GOSUB <line>` | `E_ON_LINE_TARGET` | `ON x GOTO/GOSUB <function name>` (handler takes **no args**, `E_HANDLER_PARAMS`) |
 | `ON ERROR GOTO <line>` | — | `ON ERROR GOTO <function>`; disable with `ON ERROR GOTO 0` |
 | `RESUME <line>` | `E_RESUME_LINE` | `RESUME` / `RESUME NEXT` / `RESUME 0` |
@@ -54,7 +54,7 @@ The transpiler **never silently mis-converts — it always reports an error.** R
 | `DEFINT/DEFSNG/DEFDBL/DEFSTR` | `E_DEF_UNSUPPORTED` | name suffix `% ! # $` (e.g. `COUNT%`, `LABEL$`) |
 | `DEF FN` / `DEF USR` | — | `FUNCTION` (for machine code use `ASM` or `POKE` the USR vector) |
 | direct-mode commands `RUN` `LIST` `AUTO` `RENUM` `NEW` `CONT` `DELETE` `EDIT` | — | not program statements (interactive only) |
-| single-line `IF … THEN <stmt>` (no `END IF`) | `E_SYNTAX` | block `IF … THEN` … `END IF` |
+| single-line `IF … THEN <stmt>` (no `END IF`) | `E_IF_SINGLE_LINE` | block `IF … THEN` … `END IF` |
 | `:` multi-statement (`A=1 : B=2`) | `E_SYNTAX` | split onto separate lines |
 
 > ⚠ **`:` and single-line IF are always invalid in source** (for assignment or PRINT alike).
@@ -263,7 +263,7 @@ Traps hit in practice. Follow these when generating code and it won't blow up.
 
 | Symptom / mistake | Cause | Correct way |
 | --- | --- | --- |
-| `E_SYNTAX` (IF line) | single-line `IF X% > 0 THEN Y% = 1` | use a block IF (`IF …` / newline `Y% = 1` / newline `END IF`) |
+| `E_IF_SINGLE_LINE` (IF line) | single-line `IF X% > 0 THEN Y% = 1` | use a block IF (`IF …` / newline `Y% = 1` / newline `END IF`) |
 | `E_SYNTAX` (`:`) | multiple statements on a line (`A=1 : B=2`) | one statement per line |
 | a global reads as 0/undefined in a function | forgot `GLOBAL name` in the function | declare every global used at the function top (arrays too: `GLOBAL A`) |
 | `Illegal function call` / out-of-range (runtime) | empty `FOR` (`FOR I=32 TO 31` etc.) still runs the body once (MSX bottom-test) | guard invertible bounds with `IF a<=b THEN … NEXT … END IF`; constant empty ranges get a `W_FOR_EMPTY_RANGE` warning |

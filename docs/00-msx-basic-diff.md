@@ -40,7 +40,7 @@
 | 使えない（MSX-BASIC） | エラー | 構造化での代替 |
 | --- | --- | --- |
 | 行番号（`10 PRINT`） | — | 書かない。順に実行される |
-| `GOTO 行` / `GOSUB 行` | `E_GOTO` ほか | `FUNCTION`・`IF`/`FOR`/`WHILE`・`BREAK`/`CONTINUE` |
+| `GOTO 行` / `GOSUB 行` | `E_SYNTAX` | `FUNCTION`・`IF`/`FOR`/`WHILE`・`BREAK`/`CONTINUE` |
 | `ON x GOTO/GOSUB 行` | `E_ON_LINE_TARGET` | `ON x GOTO/GOSUB 関数名`（ハンドラは**無引数**、`E_HANDLER_PARAMS`） |
 | `ON ERROR GOTO 行` | — | `ON ERROR GOTO 関数`、無効化は `ON ERROR GOTO 0` |
 | `RESUME 行` | `E_RESUME_LINE` | `RESUME` / `RESUME NEXT` / `RESUME 0` |
@@ -48,7 +48,7 @@
 | `DEFINT/DEFSNG/DEFDBL/DEFSTR` | `E_DEF_UNSUPPORTED` | 名前サフィックス `% ! # $`（例 `COUNT%`・`LABEL$`） |
 | `DEF FN` / `DEF USR` | — | `FUNCTION`（機械語は`ASM`か USRベクタへ`POKE`） |
 | 直接モード命令 `RUN` `LIST` `AUTO` `RENUM` `NEW` `CONT` `DELETE` `EDIT` | — | プログラム文ではない（対話専用） |
-| 単行 `IF … THEN 文`（`END IF`無し） | `E_SYNTAX` | ブロック `IF … THEN` … `END IF` |
+| 単行 `IF … THEN 文`（`END IF`無し） | `E_IF_SINGLE_LINE` | ブロック `IF … THEN` … `END IF` |
 | `:` による複文（`A=1 : B=2`） | `E_SYNTAX` | 1行1文に分ける |
 
 > ⚠ **`:` と単行IFはソースでは常に不可**（代入でもPRINTでも）。ただし**変換後のMSX-BASICには`:`が出る**（例 `C%=10: GOSUB 1000`）。これはトランスパイラが生成するもので、あなたは書かない。
@@ -226,7 +226,7 @@ INCLUDE "lib/math.msxb"
 
 | 症状 / 誤り | 原因 | 正しい書き方 |
 | --- | --- | --- |
-| `E_SYNTAX`（IF行） | 単行 `IF X% > 0 THEN Y% = 1` | ブロックIFにする（`IF …` 改行 `Y% = 1` 改行 `END IF`） |
+| `E_IF_SINGLE_LINE`（IF行） | 単行 `IF X% > 0 THEN Y% = 1` | ブロックIFにする（`IF …` 改行 `Y% = 1` 改行 `END IF`） |
 | `E_SYNTAX`（`:`） | 1行に複数文（`A=1 : B=2`） | 1文ずつ改行 |
 | 関数内でグローバルが0/未定義に見える | 関数で `GLOBAL 名` を宣言し忘れ | 使う全グローバルを関数先頭で `GLOBAL` 宣言（配列も `GLOBAL A`） |
 | `Illegal function call`／範囲外（実行時） | 空範囲 `FOR`（`FOR I=32 TO 31` 等）でも本体が1回走る（MSX下側判定） | 空になり得る境界は `IF a<=b THEN … NEXT … END IF` でガード。定数空範囲は `W_FOR_EMPTY_RANGE` 警告 |

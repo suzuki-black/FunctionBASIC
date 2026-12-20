@@ -4,6 +4,28 @@
 バージョンは `editor/app.js` の `APP_VERSION` と `src-tauri/tauri.conf.json` の `version` に一致させる。
 0.1.44 以前の詳細は git 履歴を参照。
 
+## [0.3.0] - 2026-12-20
+
+### Added
+- **条件コンパイル `#IF` / `#IFDEF`**：定数や定義済みシンボルでブロックを取捨選択できる（P0 変換エンジン＋P1 エディタUI）。デバッグ版/実機版の出し分け等に。
+- **文字列整形ヘルパ `fmt`**：`INCLUDE "lib/fmt.msxb"` で `FORMAT$(n%, w%, p$)`（非負整数を幅 `w%` に右詰め・先頭1文字で左埋め＝スコアは `"0"`）と `PADL$` / `PADR$`。定番の `RIGHT$("0000"+STR$(n),w)` を隠す。
+- **縦スクロールSTG 公開ライブラリ**：`examples/lib/fast-scroll.msxb`（FAST_VSCROLL / COPY / TILEFEED の3肝）と `examples/lib/fast-stg.msxb`（スクロール＋タイル供給＋当たり＋全スプライト移動描画を1 USR に畳んだフレームエンジン FAST_STGFRAME、背景破壊フック付き）。
+- **ESERAMair 実機配信 CLI（`eseramair.mjs`）**：`.msxb` を MSX-BASIC の ASCII セーブ形式に変換し、WiFi 付き似非RAMディスク **ESERAMair**（Raspberry Pi Pico 2W・REST API）へ配信して実機 turbo R で `RUN` できる。`deploy` / `build` のワンコマンド。通信は curl 相当（keep-alive 無し・1リクエストずつ）で同人ハードを固めない方針。手順は [docs/17](docs/17-eseramair-deploy.md)。
+- **GitHub Pages 公開**：ブラウザ版エディタと英訳記事（story-en）を公開（WebMSX クレジット＋リンク付き）。README に「ブラウザで試す」導線（英日）。
+- **メニュー言語を `?lang=en|ja` で選択**：URL クエリで切替＋`localStorage` に保存、サイドバーの i18n 漏れ修正。
+
+### Changed / Performance
+- **FAST の ASM 配置を DATA+READ 一括に**：従来の「1バイト=1 POKE」羅列を廃止し、ASM バイト列を `DATA`＋`READ` ループで一括配置。生成プログラムを大幅に縮小し、実機 turbo R の空き RAM に収まるように（複雑なゲームの律速だった RAM を緩和）。
+
+### Fixed
+- `?lang` がブラウザ前回値で固定される問題を解消（クエリ値を `localStorage` に保存）。
+- WebMSX の大容量プログラム読み込みダイアログの確定処理。
+- 英訳記事（story-en）の `FIND_ZERO` 例のバグ修正（`DIM` 後に 1..10 を埋めてから 0 を植える）ほか、解説と変換後コードの整合。
+
+### Docs
+- `docs/17-eseramair-deploy.md`（ESERAMair 実機転送）を新設。
+- 機能一覧 FEATURES の整備、再帰の記述を実態へ修正 等。
+
 ## [0.2.0] - 2026-09-07
 
 ### Added

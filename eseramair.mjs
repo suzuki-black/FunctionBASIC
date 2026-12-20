@@ -1,7 +1,8 @@
 // ESERAMair REST クライアント CLI (FunctionBASIC 実機デプロイ用)
 // 対象: ESERAMair (WiFi付き似非RAMディスク, Raspberry Pi Pico 2W) の REST API (http:8080)
 //   仕様: https://github.com/t-bucchi/ESERAMair  docs/RESTAPI.md
-// 依存ゼロ (Node 標準 fetch)。実行: node --experimental-strip-types eseramair.mjs <cmd> ...
+// 依存ゼロ。HTTP は curl を subprocess 呼び(keep-alive 無し=1リクエスト1コネクション。
+//   最小サーバの Pico を固めないため。req() 参照)。実行: node --experimental-strip-types eseramair.mjs <cmd> ...
 //
 // 重要な前提(仕様より):
 //  - 認証/暗号化なし。閉じたLANで使うこと。
@@ -28,6 +29,8 @@
 //   format                              FAT フォーマット (POST /fat/format)  ※--yes 必須
 //   deploy-rom <romfile> [--no-clear]   ram-clear(任意) + ram-write(start 0) + 照合 + RESET案内 ※--yes 必須
 //   deploy-file <localfile> [name]      put でディスクへ配置 + 案内 (Nextor から実行)
+//   build <src.msxb> [out.bas]          .msxb を MSX ASCII(.bas) にローカル変換のみ (実機に触れない。既定 GAME.BAS)
+//   deploy <src.msxb> [name]            build して put まで一括配信 (ワンコマンド。既定 GAME.BAS)
 //
 // 破壊的操作(ram-clear/ram-write/rm/format/deploy-rom)は実機データを壊すため --yes を必須にしている。
 

@@ -1,0 +1,370 @@
+' ============================================================
+'  vstg-fast.msxb --- 縦スクロールSTG (FAST版 / SCREEN 5)
+'  「零の咆哮」の元になったゲームを公開用に改良したもの。
+'  純BASIC版は examples/vstg-basic.msxb (遅いが読める twin)。
+' ------------------------------------------------------------
+'  毎フレームの重い処理(スクロール+タイル供給+当たり+全スプライト
+'  移動/描画)を 1本のASM FAST_STGFRAME() に畳んで turbo R ~48fps。
+'  BASIC は入力/発射/敵再出現/スコアだけを担う。
+'  plane 0=自機 / 1-8=弾 / 9-13=スコア(前面) / 14-19=敵(6機,背面)。
+'  対象: MSX2/2+/turbo R (V9938, SCREEN 5)。
+' ============================================================
+INCLUDE "lib/fast-stg.msxb"
+INCLUDE "lib/vstg-bgm.msxb"
+GLOBAL TF_PAGE%
+GLOBAL TF_TW%
+GLOBAL TF_TH%
+GLOBAL TF_COLS%
+GLOBAL TF_BANKPG%
+GLOBAL TF_BANKCOLS%
+GLOBAL TMAP%
+GLOBAL VOFS%
+GLOBAL PATP%
+GLOBAL SX%
+GLOBAL SP%
+GLOBAL SYC%
+GLOBAL NSPR%
+GLOBAL F_ROWX%
+GLOBAL F_COLX%
+GLOBAL SPEED%
+GLOBAL LR%
+GLOBAL FR%
+GLOBAL FC%
+GLOBAL PSX%
+GLOBAL PSY%
+GLOBAL PSA%
+GLOBAL PEX%
+GLOBAL PEY%
+DIM TMAP%(512)
+DIM PAT%(415)
+DIM SY%(21)
+DIM SX%(21)
+DIM SP%(21)
+DIM SYC%(21)
+DIM ACT%(21)
+DIM SV%(21)
+DIM ESPD%(21)
+DIM RTILE%(255)
+
+SCREEN 5, 2
+
+FOR I% = 0 TO 415
+    READ PAT%(I%)
+NEXT I%
+PATP% = VARPTR(PAT%(0))
+
+' タイルバンクを page1(0..63)
+SET PAGE 0, 1
+LINE (0, 0)-(15, 15), 4, BF
+PSET (3, 4), 5
+PSET (11, 9), 5
+LINE (0, 16)-(15, 31), 4, BF
+LINE (0, 24)-(15, 24), 15
+LINE (0, 32)-(15, 47), 4, BF
+LINE (4, 36)-(11, 43), 2, BF
+LINE (0, 48)-(15, 63), 4, BF
+LINE (3, 51)-(12, 60), 14, BF
+' tile4: 戦艦艦体(灰・甲板ライン・砲塔) at (0,64)。2x3で並べて背景の大きい戦艦に。
+LINE (0, 64)-(15, 79), 4, BF
+LINE (1, 64)-(14, 79), 14, BF
+LINE (1, 68)-(14, 68), 7
+LINE (1, 75)-(14, 75), 7
+LINE (6, 66)-(9, 72), 8, BF
+SET PAGE 0, 0
+
+' スプライト表を page1 へ
+OUT &H99, &HEC
+OUT &H99, &H85
+OUT &H99, 1
+OUT &H99, &H8B
+OUT &H99, &H1F
+OUT &H99, &H86
+D% = SETSPR()
+
+TF_PAGE% = 0
+TF_TW% = 16
+TF_TH% = 16
+TF_COLS% = 16
+TF_BANKPG% = 1
+TF_BANKCOLS% = 1
+VOFS% = 0
+
+FOR R% = 0 TO 31
+    FOR C% = 0 TO 15
+        T% = 0
+        IF (R% + C%) MOD 4 = 0 THEN
+            T% = 1
+        END IF
+        IF (R% * 3 + C% * 7) MOD 17 = 0 THEN
+            T% = 2
+        END IF
+        IF (R% * 5 + C% * 3) MOD 23 = 0 THEN
+            T% = 3
+        END IF
+        TMAP%(R% * 16 + C%) = T%
+    NEXT C%
+NEXT R%
+
+' 背景に大きい戦艦(tile4を2x3)を配置=スクロールで戦艦が流れる(零の咆哮の背景要素)
+FOR BS% = 0 TO 3
+    BR% = BS% * 8 + 1
+    BC% = (BS% * 6) MOD 11 + 1
+    FOR RR% = 0 TO 2
+        FOR CC% = 0 TO 1
+            TMAP%((BR% + RR%) * 16 + (BC% + CC%)) = 4
+        NEXT CC%
+    NEXT RR%
+NEXT BS%
+
+F_TMP% = VARPTR(TMAP%(0))
+' --- 背景破壊(砲台破壊)を有効化: RTILE% にリング内容を記録、tile>=4(戦艦)を破壊可能に ---
+RTP% = VARPTR(RTILE%(0))
+DTILE% = 4
+BGCLR% = &H44
+FOR R% = 0 TO 15
+    FOR C% = 0 TO 15
+        D% = FEED1(R%, C%)
+    NEXT C%
+NEXT R%
+
+' plane0=自機
+NSPR% = 20
+SP%(0) = 0
+SX%(0) = 120
+SY%(0) = 176
+ACT%(0) = 1
+SV%(0) = 0
+' plane1-8=弾
+FOR I% = 1 TO 8
+    ACT%(I%) = 0
+    SP%(I%) = 4
+NEXT I%
+' plane14-19=敵(上から降下)。スコア(9-13)より後面プレーンにして、上部で敵がスコアに重なっても数字の背面へ回す
+FOR I% = 14 TO 19
+    SP%(I%) = 8
+    ACT%(I%) = 1
+    SX%(I%) = INT(RND(1) * 224)
+    SY%(I%) = (I% - 14) * 32
+    SV%(I%) = 1 + INT(RND(1) * 2)
+NEXT I%
+' plane9-13=スコア5桁(静的スプライト・画面上部固定・SV=0)。敵(14-19)より前面プレーンにして常に数字が上に出る。パターン=数字0(index3->SP=12)
+SCORE% = 0
+FOR I% = 9 TO 13
+    SP%(I%) = 12
+    ACT%(I%) = 1
+    SX%(I%) = 8 + (I% - 9) * 8
+    SY%(I%) = 8
+    SV%(I%) = 0
+NEXT I%
+
+' === 高速化: 毎フレのVARPTR/初期化を起動時1回に集約(BASICセットアップ文を排除) ===
+QY0% = VARPTR(SY%(0))
+QX0% = VARPTR(SX%(0))
+QP0% = VARPTR(SP%(0))
+QA0% = VARPTR(ACT%(0))
+QV0% = VARPTR(SV%(0))
+PSX% = VARPTR(SX%(1))
+PSY% = VARPTR(SY%(1))
+PSA% = VARPTR(ACT%(1))
+PEX% = VARPTR(SX%(14))
+PEY% = VARPTR(SY%(14))
+CSN% = 8
+CEN% = 6
+WSX% = 0
+WSY% = 0
+WSA% = 0
+WEX% = 0
+WEY% = 0
+CSC% = 0
+CEC% = 0
+SXV% = 0
+SYV% = 0
+
+FCD% = 0
+LR% = 0
+FR% = 16
+FC% = 16
+SPEED% = 1
+' --- BGM(軍艦マーチ PSG 1ch): 起動時ロード。補充は主ループにインライン(GOSUB回避=fps維持) ---
+R% = BGM_LOAD()
+BGM_I% = 0
+WHILE 1
+    W% = VSYNC()
+    ' BGM: キュー空(PLAY(0)=0)なら次の2小節をインライン補充・非ブロック(毎フレGOSUBを避ける)
+    IF PLAY(0) = 0 THEN
+        PLAY BGM_A$(BGM_I%)
+        BGM_I% = BGM_I% + 1
+        IF BGM_I% >= BGM_NB% THEN
+            BGM_I% = 0
+        END IF
+        PLAY BGM_A$(BGM_I%)
+        BGM_I% = BGM_I% + 1
+        IF BGM_I% >= BGM_NB% THEN
+            BGM_I% = 0
+        END IF
+    END IF
+    ' --- 自機 移動(入力を関係演算で1文化=BASIC文数削減) ---
+    ST% = STICK(0)
+    SX%(0) = SX%(0) + (ST% > 1 AND ST% < 5) * (0 - 3) + (ST% > 5) * 3
+    IF SX%(0) < 0 THEN
+        SX%(0) = 0
+    END IF
+    IF SX%(0) > 240 THEN
+        SX%(0) = 240
+    END IF
+    ' --- 発射 ---
+    IF FCD% > 0 THEN
+        FCD% = FCD% - 1
+    END IF
+    IF STRIG(0) <> 0 AND FCD% = 0 THEN
+        SL% = -1
+        FOR I% = 1 TO 8
+            IF ACT%(I%) = 0 AND SL% < 0 THEN
+                SL% = I%
+            END IF
+        NEXT I%
+        IF SL% >= 0 THEN
+            ACT%(SL%) = 1
+            SX%(SL%) = SX%(0)
+            SY%(SL%) = SY%(0) - 8
+            SV%(SL%) = 0 - 6
+            FCD% = 6
+        END IF
+    END IF
+    ' === フレーム全処理を1本のASMで: スクロール+タイル供給+当たり+全スプライト移動/描画 ===
+    H% = FAST_STGFRAME()
+    ' --- 撃破された敵(X=248)を再出現 ---
+    IF H% > 0 THEN
+        FOR EI% = 14 TO 19
+            IF SX%(EI%) = 248 THEN
+                SY%(EI%) = 0
+                SX%(EI%) = INT(RND(1) * 224)
+                SV%(EI%) = 1 + INT(RND(1) * 2)
+            END IF
+        NEXT EI%
+        ' スコア加算(命中1件=10点)+5桁を数字パターンへ(命中時のみ=毎フレコスト無)
+        SCORE% = SCORE% + H% * 10
+        STMP% = SCORE%
+        SP%(13) = 12 + (STMP% MOD 10) * 4
+        STMP% = STMP% \ 10
+        SP%(12) = 12 + (STMP% MOD 10) * 4
+        STMP% = STMP% \ 10
+        SP%(11) = 12 + (STMP% MOD 10) * 4
+        STMP% = STMP% \ 10
+        SP%(10) = 12 + (STMP% MOD 10) * 4
+        STMP% = STMP% \ 10
+        SP%(9) = 12 + (STMP% MOD 10) * 4
+    END IF
+WEND
+
+' 色テーブル(plane0=白,1-8=黄,9-13=白スコア,14-19=灰敵) + パターン0-12(自機/弾/敵+数字0-9) + plane20停止
+FUNCTION SETSPR()
+    GLOBAL PATP%
+    ASM
+      DI
+      LD   A,3
+      OUT  (&H99),A
+      LD   A,&H8E
+      OUT  (&H99),A
+      LD   A,&H00
+      OUT  (&H99),A
+      LD   A,&H74             ' 0xF400 色テーブル
+      OUT  (&H99),A
+      LD   A,&H0F
+      LD   B,16               ' plane0 白
+SC0:
+      OUT  (&H98),A
+      DJNZ SC0
+      LD   A,&H0B
+      LD   B,128              ' plane1-8 黄
+SC1:
+      OUT  (&H98),A
+      DJNZ SC1
+      LD   A,&H0F
+      LD   B,80               ' plane9-13 白(スコア数字)=敵より前面
+SC2:
+      OUT  (&H98),A
+      DJNZ SC2
+      LD   A,&H0E
+      LD   B,96               ' plane14-19 灰(戦艦敵)
+SC3:
+      OUT  (&H98),A
+      DJNZ SC3
+      LD   A,&H00
+      OUT  (&H99),A
+      LD   A,&H78             ' 0xF800 パターン(0-12)=416byte
+      OUT  (&H99),A
+      LD   HL,(PATP%)
+      LD   BC,416             ' 13パターン x 32byte(>255なので16bit計数)
+SPP:
+      LD   A,(HL)
+      OUT  (&H98),A
+      INC  HL
+      INC  HL
+      DEC  BC
+      LD   A,B
+      OR   C
+      JR   NZ,SPP
+      LD   A,&H50             ' 0xF650 = plane20 のY(20*4=80=&H50) 停止マーカ
+      OUT  (&H99),A
+      LD   A,&H76
+      OUT  (&H99),A
+      LD   A,216
+      OUT  (&H98),A
+      LD   A,0
+      OUT  (&H99),A
+      LD   A,&H8E
+      OUT  (&H99),A
+      EI
+    END ASM
+    RETURN 0
+END FUNCTION
+
+FUNCTION VSYNC()
+    ASM
+      EI
+      HALT
+    END ASM
+    RETURN 0
+END FUNCTION
+
+' pattern0=自機
+DATA &H01,&H01,&H03,&H03,&H07,&H07,&H0F,&H1F,&H3F,&H7F,&HFF,&HFF,&H33,&H33,&H00,&H00
+DATA &H80,&H80,&HC0,&HC0,&HE0,&HE0,&HF0,&HF8,&HFC,&HFE,&HFF,&HFF,&HCC,&HCC,&H00,&H00
+' pattern1=弾
+DATA &H01,&H01,&H01,&H01,&H01,&H01,&H01,&H01,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H80,&H80,&H80,&H80,&H80,&H80,&H80,&H80,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+' pattern2=敵(戦艦シルエット: 上に砲塔、中央に艦体)
+DATA &H00,&H00,&H00,&H03,&H03,&H07,&H3F,&H7F,&HFF,&HFF,&H7F,&H3F,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&HC0,&HC0,&HE0,&HFC,&HFE,&HFF,&HFF,&HFE,&HFC,&H00,&H00,&H00,&H00
+' pattern3-12 = 数字 0-9 (16x16 の左上8x8に描画。左半16byte[8字形+8空]+右半16byte[空])
+' 0
+DATA &H3C,&H66,&H6E,&H76,&H66,&H66,&H3C,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+' 1
+DATA &H18,&H38,&H18,&H18,&H18,&H18,&H7E,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+' 2
+DATA &H3C,&H66,&H06,&H0C,&H30,&H60,&H7E,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+' 3
+DATA &H3C,&H66,&H06,&H1C,&H06,&H66,&H3C,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+' 4
+DATA &H0C,&H1C,&H3C,&H6C,&H7E,&H0C,&H0C,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+' 5
+DATA &H7E,&H60,&H7C,&H06,&H06,&H66,&H3C,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+' 6
+DATA &H1C,&H30,&H60,&H7C,&H66,&H66,&H3C,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+' 7
+DATA &H7E,&H06,&H0C,&H18,&H30,&H30,&H30,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+' 8
+DATA &H3C,&H66,&H66,&H3C,&H66,&H66,&H3C,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+' 9
+DATA &H3C,&H66,&H66,&H3E,&H06,&H0C,&H38,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00

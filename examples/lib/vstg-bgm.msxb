@@ -1,0 +1,29 @@
+' ========================================================
+'  BGM: 軍艦行進曲(軍艦マーチ) 主旋律  PSG 1ch / 8小節 / ループ
+'  瀬戸口藤吉(1900, PD)。music.mjs feeder を最小化(LOAD+DATASET のみ)。
+'  補充は主ループにインライン(BGM_TICK GOSUB を廃止=fps維持)。
+'  使い方: 起動時 BGM_LOAD() 1回 -> BGM_I%=0 -> 毎フレーム PLAY(0)=0 で次小節を PLAY。
+' ========================================================
+CONST BGM_NB% = 8
+DIM BGM_A$(BGM_NB%)
+GLOBAL BGM_A$
+GLOBAL BGM_I%
+
+FUNCTION BGM_LOAD()
+    GLOBAL BGM_A$
+    RESTORE BGM_DATA
+    FOR I = 0 TO BGM_NB% - 1
+        READ BGM_A$(I)
+    NEXT I
+END FUNCTION
+
+DATASET BGM_DATA
+    DATA "T112L8V13O5C4EEEEFE"
+    DATA "T112L8V13O5DE4DDED4"
+    DATA "T112L8V13O5G4EEEEFE"
+    DATA "T112L8V13O5DD4CDG4D"
+    DATA "T112L8V13O5DDDEDCC4"
+    DATA "T112L8V13O4GO5CDE4G4E"
+    DATA "T112L8V13O5EEEFEDD4"
+    DATA "T112L8V13O5EGEG4R4R8"
+END DATASET

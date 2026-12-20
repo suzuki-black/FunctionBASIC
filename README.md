@@ -364,6 +364,15 @@ The interesting part is that it scrolls smoothly in **pure** BASIC: each frame n
 
 Two showcases, two philosophies: **the shooter** shows how to drop to inline Z80 for a hot loop when you need arcade speed; **the runner** shows how far *pure* Structured BASIC gets you when you let the MSX hardware do the heavy lifting.
 
+### Featured example #3 — Vertical STG (the seed of *Roar of Zero*)
+
+A complete **vertical scrolling shoot-'em-up** on `SCREEN 5` — your ship holds the bottom, enemy battleships descend over a hardware-scrolled sea, bullets sweep up, a brute-force bullet×enemy collision loop scores the hits, and the 軍艦マーチ *(Gunkan March, Tokichi Setoguchi 1900, public domain)* loops as PSG BGM. It ships as a **matched pair** so you can *feel* what the FAST library buys:
+
+- **FAST version** — [`examples/vstg-fast.msxb`](examples/vstg-fast.msxb) folds the whole per-frame job (scroll + tile feed + every sprite move/draw + collision) into a single ASM `FAST_STGFRAME()` call (`INCLUDE "lib/fast-stg.msxb"`), reaching ~48 fps on a turbo R.
+- **Pure-BASIC twin** — [`examples/vstg-basic.msxb`](examples/vstg-basic.msxb) is the *very same game* written with no FAST library and no ASM: `PUT SPRITE` per object and a nested collision loop every frame. Readable, and deliberately slow (~9 fps) — that gap is the lesson, exactly like the `highway` pair.
+
+The shared BGM lib is [`examples/lib/vstg-bgm.msxb`](examples/lib/vstg-bgm.msxb). This sample is an improved-for-release version of the prototype that grew into the full game **[零の咆哮 / *Roar of Zero* (BattleshipProtoR)](https://github.com/suzuki-black/BattleshipProtoR)** — a turbo R battleship STG written in Structured BASIC.
+
 ### Smaller examples
 
 A representative snippet — a function with a `REF` parameter and an early `RETURN`, scanning an array for the first zero:
@@ -836,6 +845,15 @@ DATA 62, 42, 205, 162, 0, ...
 見どころは、これが**純粋な**BASICで滑らかにスクロールすること：毎フレーム V9958 のスクロールレジスタを進め（`SET SCROLL`）、右端から入る**1列だけ**タイルを書くので、CPUは画面全体を描き直しません。それ以外——地形生成、明示的な「接地／空中」物理ステートマシン、ピクセル単位の当たり判定、壁の押し出し、効果音——はすべて `GLOBAL` 状態と STRICT 整数演算の読める名前付き `FUNCTION`。純BASICの毎フレーム処理を遊べるフレームレートに保つのは高速な R800（turbo R）です。
 
 2つの目玉、2つの哲学：**シューター**はアーケード速度が要る所でインラインZ80に落とす方法を、**ランナー**はMSXハードウェアに重い処理を任せれば*純粋な*構造化BASICでどこまで行けるかを示します。
+
+### 目玉サンプル #3 — 縦スクロールSTG（「零の咆哮」の元になったゲーム）
+
+`SCREEN 5` の**縦スクロールシューティング**を丸ごと収録 — 自機は画面下に構え、敵戦艦がハードウェアスクロールする海を降りてきて、弾が上へ走り、弾×敵の総当たり当たり判定でスコアが入り、**軍艦マーチ**（瀬戸口藤吉 1900・パブリックドメイン）が PSG の BGM としてループします。FASTライブラリの効きを体で比べられるよう、**対（twin）**で収録しています：
+
+- **FAST版** — [`examples/vstg-fast.msxb`](examples/vstg-fast.msxb) は毎フレームの処理（スクロール＋タイル供給＋全スプライトの移動/描画＋当たり判定）を 1 本の ASM `FAST_STGFRAME()` に畳みます（`INCLUDE "lib/fast-stg.msxb"`）。turbo R で ~48fps。
+- **純BASIC twin** — [`examples/vstg-basic.msxb`](examples/vstg-basic.msxb) は*同じゲーム*を FAST も ASM も使わず素のBASICで書いたもの：オブジェクトごとに `PUT SPRITE`、毎フレーム二重ループで当たり判定。読めるが意図的に遅い（~9fps）——この差こそが学びで、`highway` の対と同じ狙いです。
+
+共有の BGM ライブラリは [`examples/lib/vstg-bgm.msxb`](examples/lib/vstg-bgm.msxb)。このサンプルは、構造化BASICで書いた turbo R の戦艦STG **[零の咆哮（BattleshipProtoR）](https://github.com/suzuki-black/BattleshipProtoR)** の元になったプロトタイプを、公開用に改良したものです。
 
 ### 小さなサンプル
 

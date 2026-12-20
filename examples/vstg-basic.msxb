@@ -1,0 +1,240 @@
+' ============================================================
+'  vstg-basic.msxb --- 縦スクロールSTG (純BASIC版 / SCREEN 5)
+'  Vertical shoot-em-up, pure BASIC (the no-library baseline).
+' ------------------------------------------------------------
+'  examples/vstg-fast.msxb の「遅いが読める」対(twin)。中身は同じゲーム
+'  (自機/弾/敵/当たり/スクロール/スコア)を、FASTライブラリやASMを一切
+'  使わず素のMSX-BASICだけで書いたもの。highway-fast/nofast と同じ狙いで、
+'  「ライブラリ(ASM)で何がどう変わるか」を体で比べるための基準。
+'
+'  This is the readable "twin" of vstg-fast.msxb: the very same game, written
+'  in plain MSX-BASIC with no FAST library and no ASM. Pair the two to feel what
+'  the library buys. Pure BASIC runs slowly here (many PUT SPRITE + a nested
+'  collision loop every frame) -- that slowness is exactly the point.
+'
+'  速いのに FAST が要る理由 / why the FAST version exists:
+'    毎フレーム、弾8発と敵6機を1つずつ PUT SPRITE で描き、弾x敵の総当たりを
+'    BASICの二重ループで判定している。解釈実行なので turbo R でも重い。
+'    vstg-fast.msxb はこの毎フレーム処理を1本のASM FAST_STGFRAME() に畳んで速い。
+'
+'  そうさ / CONTROLS: 左右=移動 / left-right = move, スペース/トリガ=発射 / fire
+'  対応機種 / MACHINE: MSX2 / MSX2+ / turbo R (SCREEN 5)
+' ============================================================
+INCLUDE "lib/vstg-bgm.msxb"
+
+CONST NB% = 8                     ' 弾の最大数 / max bullets
+CONST NE% = 6                     ' 敵の数 / enemies
+CONST PLY% = 176                  ' 自機のY(固定) / player Y
+CONST BSPD% = 6                   ' 弾の速さ / bullet speed (px/frame)
+
+GLOBAL BX%
+GLOBAL BY%
+GLOBAL BA%
+GLOBAL EX%
+GLOBAL EY%
+GLOBAL EV%
+GLOBAL SCORE%
+DIM BX%(NB%)                      ' 弾 X / bullet X
+DIM BY%(NB%)                      ' 弾 Y / bullet Y
+DIM BA%(NB%)                      ' 弾の生存 / bullet active (1/0)
+DIM EX%(NE%)                      ' 敵 X / enemy X
+DIM EY%(NE%)                      ' 敵 Y / enemy Y
+DIM EV%(NE%)                      ' 敵のY速度 / enemy fall speed
+
+' DATA 32バイトをスプライトパターン N へ / read 32 DATA bytes into sprite N.
+FUNCTION BUILD_SPRITE(N)
+    PAT$ = ""
+    FOR I = 1 TO 32
+        READ B
+        PAT$ = PAT$ + CHR$(B)
+    NEXT I
+    SPRITE$(N) = PAT$
+END FUNCTION
+
+' スコア5桁を数字スプライト(plane 15-19)で表示 / draw the 5-digit score as sprites.
+' 構造化BASICにGOSUB/ラベルは無いので、サブルーチンはFUNCTIONで表す。
+FUNCTION DRAW_SCORE()
+    GLOBAL SCORE%
+    STMP% = SCORE%
+    FOR K% = 0 TO 4
+        DG% = STMP% MOD 10
+        PUT SPRITE 19 - K%, (8 + (4 - K%) * 8, 8), 15, 3 + DG%
+        STMP% = STMP% \ 10
+    NEXT K%
+END FUNCTION
+
+' ---------------- MAIN ----------------
+SCREEN 5, 2                       ' MSX2: 16x16 sprites
+COLOR 15, 0, 0                    ' 前景=白 / 背景=黒(海) / fg white, bg black (sea)
+CLS
+
+' 絵柄0=自機 / 1=弾 / 2=敵 / 3-12=数字0-9 (FAST版と同一)
+RESTORE SPR_DATA
+FOR I = 0 TO 12
+    D = BUILD_SPRITE(I)
+NEXT I
+
+' --- 背景を一度だけ描く(R#23 ハードスクロールで流れる) ---
+' ページ全256ラインに海のうねりと戦艦シルエットを描いておく。零の咆哮の背景要素。
+FOR Y = 0 TO 240 STEP 16
+    LINE (0, Y)-(255, Y), 4       ' 海のうねり / sea swells
+NEXT Y
+FOR I = 1 TO 64
+    PSET (RND(1) * 255, RND(1) * 255), 5   ' 波しぶき / wave specks
+NEXT I
+' 背景の大きい戦艦(甲板ライン+砲塔) / a big battleship in the background
+LINE (96, 48)-(160, 150), 14, BF
+LINE (96, 48)-(160, 150), 7, B
+LINE (96, 78)-(160, 78), 7
+LINE (96, 120)-(160, 120), 7
+LINE (118, 30)-(138, 48), 8, BF
+
+' --- 初期化 / init ---
+PX% = 120                         ' 自機X / player X
+SCORE% = 0
+FCD% = 0                          ' 連射クールダウン / fire cooldown
+VOFS% = 0                         ' スクロール位置 / scroll offset
+FOR I = 1 TO NB%
+    BA%(I) = 0
+NEXT I
+FOR I = 1 TO NE%
+    EX%(I) = INT(RND(1) * 224)
+    EY%(I) = (I - 1) * 32
+    EV%(I) = 1 + INT(RND(1) * 2)
+NEXT I
+
+' スコア数字を初期表示 / draw the initial score digits (planes 15-19)
+D = DRAW_SCORE()
+
+' BGM(軍艦マーチ) ロード / load the BGM once
+R = BGM_LOAD()
+BGM_I% = 0
+
+WHILE 1
+    ' --- BGM: キューが空なら次の小節をインライン補充 / refill when the queue drains ---
+    IF PLAY(0) = 0 THEN
+        PLAY BGM_A$(BGM_I%)
+        BGM_I% = BGM_I% + 1
+        IF BGM_I% >= BGM_NB% THEN
+            BGM_I% = 0
+        END IF
+    END IF
+
+    ' --- 背景スクロール(ハード) / hardware background scroll ---
+    VOFS% = (VOFS% - 1) AND 255
+    VDP(23) = VOFS%
+
+    ' --- 自機 移動 / move the player ---
+    ST% = STICK(0)
+    IF ST% > 1 AND ST% < 5 THEN
+        PX% = PX% - 3
+    END IF
+    IF ST% > 5 THEN
+        PX% = PX% + 3
+    END IF
+    IF PX% < 0 THEN
+        PX% = 0
+    END IF
+    IF PX% > 240 THEN
+        PX% = 240
+    END IF
+    PUT SPRITE 0, (PX%, PLY%), 15, 0
+
+    ' --- 発射 / fire a bullet ---
+    IF FCD% > 0 THEN
+        FCD% = FCD% - 1
+    END IF
+    IF STRIG(0) <> 0 AND FCD% = 0 THEN
+        SL% = 0
+        FOR I = 1 TO NB%
+            IF BA%(I) = 0 AND SL% = 0 THEN
+                SL% = I
+            END IF
+        NEXT I
+        IF SL% > 0 THEN
+            BA%(SL%) = 1
+            BX%(SL%) = PX%
+            BY%(SL%) = PLY% - 8
+            FCD% = 6
+        END IF
+    END IF
+
+    ' --- 弾 移動/描画 / move and draw bullets ---
+    FOR I = 1 TO NB%
+        IF BA%(I) = 1 THEN
+            BY%(I) = BY%(I) - BSPD%
+            IF BY%(I) < 0 THEN
+                BA%(I) = 0
+                PUT SPRITE I, (0, 212), 11, 1   ' 画面外へ退避 / park off-screen
+            ELSE
+                PUT SPRITE I, (BX%(I), BY%(I)), 11, 1
+            END IF
+        END IF
+    NEXT I
+
+    ' --- 敵 移動/描画/再出現 / move, draw, respawn enemies ---
+    FOR I = 1 TO NE%
+        EY%(I) = EY%(I) + EV%(I)
+        IF EY%(I) > 208 THEN
+            EY%(I) = 0
+            EX%(I) = INT(RND(1) * 224)
+            EV%(I) = 1 + INT(RND(1) * 2)
+        END IF
+        PUT SPRITE 8 + I, (EX%(I), EY%(I)), 14, 2
+    NEXT I
+
+    ' --- 当たり判定(弾 x 敵 の総当たり) / collision: every bullet vs every enemy ---
+    HIT% = 0
+    FOR I = 1 TO NB%
+        IF BA%(I) = 1 THEN
+            FOR J = 1 TO NE%
+                IF ABS(BX%(I) - EX%(J)) < 12 AND ABS(BY%(I) - EY%(J)) < 12 THEN
+                    BA%(I) = 0
+                    PUT SPRITE I, (0, 212), 11, 1
+                    EY%(J) = 0
+                    EX%(J) = INT(RND(1) * 224)
+                    EV%(J) = 1 + INT(RND(1) * 2)
+                    SCORE% = SCORE% + 10
+                    HIT% = 1
+                END IF
+            NEXT J
+        END IF
+    NEXT I
+    IF HIT% = 1 THEN
+        D = DRAW_SCORE()
+    END IF
+WEND
+
+' ===== スプライトパターン(FAST版と同一) / sprite patterns (same as vstg-fast) =====
+DATASET SPR_DATA
+' pattern0 = 自機 / player
+DATA &H01,&H01,&H03,&H03,&H07,&H07,&H0F,&H1F,&H3F,&H7F,&HFF,&HFF,&H33,&H33,&H00,&H00
+DATA &H80,&H80,&HC0,&HC0,&HE0,&HE0,&HF0,&HF8,&HFC,&HFE,&HFF,&HFF,&HCC,&HCC,&H00,&H00
+' pattern1 = 弾 / bullet
+DATA &H01,&H01,&H01,&H01,&H01,&H01,&H01,&H01,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H80,&H80,&H80,&H80,&H80,&H80,&H80,&H80,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+' pattern2 = 敵(戦艦シルエット) / enemy (battleship)
+DATA &H00,&H00,&H00,&H03,&H03,&H07,&H3F,&H7F,&HFF,&HFF,&H7F,&H3F,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&HC0,&HC0,&HE0,&HFC,&HFE,&HFF,&HFF,&HFE,&HFC,&H00,&H00,&H00,&H00
+' pattern3-12 = 数字0-9 (16x16の左上8x8に描画) / digits 0-9
+DATA &H3C,&H66,&H6E,&H76,&H66,&H66,&H3C,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H18,&H38,&H18,&H18,&H18,&H18,&H7E,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H3C,&H66,&H06,&H0C,&H30,&H60,&H7E,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H3C,&H66,&H06,&H1C,&H06,&H66,&H3C,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H0C,&H1C,&H3C,&H6C,&H7E,&H0C,&H0C,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H7E,&H60,&H7C,&H06,&H06,&H66,&H3C,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H1C,&H30,&H60,&H7C,&H66,&H66,&H3C,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H7E,&H06,&H0C,&H18,&H30,&H30,&H30,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H3C,&H66,&H66,&H3C,&H66,&H66,&H3C,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H3C,&H66,&H66,&H3E,&H06,&H0C,&H38,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+END DATASET

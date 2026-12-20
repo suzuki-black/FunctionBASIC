@@ -250,11 +250,14 @@ WebMSX 実機挙動まで確認済み（フル幅・VSYNC・1タイル/frame 増
 - [x] **(3) 公開昇格**：3肝を `examples/lib/fast-scroll.msxb`、統合フレームエンジン `FAST_STGFRAME`＋`FEED1` を
   `examples/lib/fast-stg.msxb` へ昇格（SoA契約を先頭に文書化）。`build.mjs` で LIBS 同梱、設計メモ
   ([docs/fast-scroll-primitives-design.md](docs/fast-scroll-primitives-design.md)) 確定、単体変換の回帰テスト2件追加（test/examples.test.ts）。
-- [ ] **(完成時) README にサンプル追加＋零の咆哮リンク**：英日README にこの縦STGサンプルを載せ、
-  「これが **零の咆哮** の元となったゲームを公開用に改良したものです」と明記し、**零の咆哮へのリンク**を張る
-  （元リポジトリ候補: https://github.com/suzuki-black/BattleshipProtoR ／公開URLは着手時にユーザー確認）。
-  ※デモ本体は research/（gitignored・TAITO系IP同様に非公開素材）なので、公開用の縦STGサンプルを
-  `examples/` に別途用意するか要判断（ライブラリ=fast-stg/fast-scroll は公開済、サンプルゲームは未公開）。
+- [x] **(完成時) 公開サンプル＋README＋零の咆哮リンク**（2026-12-20）：公開用の縦STGサンプルを
+  `examples/` に用意した。FAST版 [`examples/vstg-fast.msxb`](examples/vstg-fast.msxb)（INCLUDE fast-stg＋vstg-bgm・
+  `FAST_STGFRAME` 全ASM）と純BASIC twin [`examples/vstg-basic.msxb`](examples/vstg-basic.msxb)（素の PUT SPRITE＋
+  R#23 ハードスクロール）の対。BGM ライブラリ [`examples/lib/vstg-bgm.msxb`](examples/lib/vstg-bgm.msxb)（軍艦マーチ・
+  PD）も公開。英日README に「目玉サンプル #3」を追加し、**零の咆哮（BattleshipProtoR）へのリンク**を明記
+  （https://github.com/suzuki-black/BattleshipProtoR ／公開リポジトリであることは gh repo view で確認済）。
+  回帰テスト3件（vstg-fast/vstg-basic/vstg-bgm）を test/examples.test.ts に追加（461 pass）。
+  ※ research/ の試作（gitignored）は非公開のまま。公開サンプルは research 試作を基に別ファイルとして作成。
 
 ## ESERAMair 連携（WiFi付き似非RAMディスク実機へ curl 配信）
 

@@ -199,6 +199,31 @@ test("例: blocks.msxb（10面・耐久ブロック・SCREEN2 グラフィック
   assert.deepEqual(errorsOf("blocks.msxb"), []);
 });
 
+// 縦スクロールSTG「零の咆哮」公開リメイク。FAST版（INCLUDE fast-stg＋vstg-bgm・全ASM
+// フレームエンジン）と純BASIC版（同一ゲームをライブラリ無しで）の対。README/デモの公開
+// デリバラブルなので、両方が無エラー変換・SJIS 安全であることを固定する。
+test("例: vstg-fast.msxb（INCLUDE fast-stg/vstg-bgm・FAST_STGFRAME 全ASM）はエラーなしで変換される", () => {
+  const { msx, diagnostics } = compileWithIncludes("examples/vstg-fast.msxb");
+  assert.deepEqual(diagnostics.filter((d) => d.severity === "error"), []);
+  assert.match(msx, /USR/); // フレームエンジンの ASM 呼び出し
+  assert.match(msx, /HMMM/i); // タイル供給の VDP コマンド
+  assert.match(msx, /PLAY/); // 軍艦マーチ BGM
+});
+
+test("例: vstg-basic.msxb（純BASIC twin・PUT SPRITE＋R#23 ハードスクロール）はエラーなしで変換される", () => {
+  const { msx, diagnostics } = compileWithIncludes("examples/vstg-basic.msxb");
+  assert.deepEqual(diagnostics.filter((d) => d.severity === "error"), []);
+  assert.match(msx, /PUT SPRITE/); // 自機/弾/敵を素の PUT SPRITE で描画
+  assert.match(msx, /VDP\(23\)/); // 背景のハードウェア縦スクロール
+  assert.match(msx, /PLAY/); // 軍艦マーチ BGM
+});
+
+test("ライブラリ: lib/vstg-bgm.msxb（軍艦マーチ PD・MML DATA）は単体で無エラー変換", () => {
+  const { msx, diagnostics } = compileExample("lib/vstg-bgm.msxb");
+  assert.deepEqual(diagnostics.filter((d) => d.severity === "error"), []);
+  assert.match(msx, /DATA /); // 8小節の MML 文字列 DATA
+});
+
 // FAST_MOVEDRAW は既存の例からは呼ばれない（highway-fast は HWFRAME を使う）ため、DCE で
 // アセンブルされない盲点になりうる。呼び出す最小ソースを組み、ASM が実際に組み上がることを固定する。
 test("ライブラリ: FAST_MOVEDRAW は呼び出すと ASM がエラーなく組み上がる", () => {

@@ -218,6 +218,16 @@ test("例: vstg-basic.msxb（純BASIC twin・PUT SPRITE＋R#23 ハードスク�
   assert.match(msx, /PLAY/); // 軍艦マーチ BGM
 });
 
+// vstg-basic の発展形。中ボス戦モード（海→スクロール停止→大型戦艦の砲座3基を撃破・砲座は
+// 自機狙いで撃ち返す）。真 零の咆哮の中ボス戦に着想。公開サンプルなので無エラー変換を固定する。
+test("例: vstg-boss-basic.msxb（中ボス戦・スクロール停止＋砲座撃破＋撃ち返し）はエラーなしで変換される", () => {
+  const { msx, diagnostics } = compileWithIncludes("examples/vstg-boss-basic.msxb");
+  assert.deepEqual(diagnostics.filter((d) => d.severity === "error"), []);
+  assert.match(msx, /PUT SPRITE/); // 自機/弾/砲座/撃ち返し弾を素の PUT SPRITE で描画
+  assert.match(msx, /VDP\(23\)/); // 中ボスでスクロール停止（R#23=0）
+  assert.match(msx, /PLAY/); // 軍艦マーチ BGM
+});
+
 test("ライブラリ: lib/vstg-bgm.msxb（軍艦マーチ PD・MML DATA）は単体で無エラー変換", () => {
   const { msx, diagnostics } = compileExample("lib/vstg-bgm.msxb");
   assert.deepEqual(diagnostics.filter((d) => d.severity === "error"), []);

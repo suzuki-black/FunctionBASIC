@@ -373,6 +373,10 @@ A complete **vertical scrolling shoot-'em-up** on `SCREEN 5` — your ship holds
 
 The shared BGM lib is [`examples/lib/vstg-bgm.msxb`](examples/lib/vstg-bgm.msxb). This sample is an improved-for-release version of the prototype that grew into the full game **[零の咆哮 / *Roar of Zero* (BattleshipProtoR)](https://github.com/suzuki-black/BattleshipProtoR)** — a turbo R battleship STG written in Structured BASIC.
 
+### Featured example #4 — Mid-boss battle (closer to *Shin Roar of Zero*)
+
+[`examples/vstg-boss-basic.msxb`](examples/vstg-boss-basic.msxb) grows the pure-BASIC twin into a small **mid-boss battle mode**: survive the sea run, then the scroll halts and a large battleship rolls in. Knock out its **three gun turrets** (each takes a few hits) to win — the turrets **shoot back, aiming at your ship**, and the last one standing turns fiercer (faster fire). Clear them all for a `GEKIHA!!` screen and a bonus; take three hits and it's `GAME OVER`. Still 100 % readable MSX-BASIC (one all-ASM-free frame loop, `PUT SPRITE` per object), so it stays within the pure-BASIC budget. The mechanics are distilled — not invented — from the author's own **[真 零の咆哮 / *Shin Roar of Zero* (ZeroNoHoukouR)](https://github.com/suzuki-black/ZeroNoHoukouR)** (one mid-boss per stage: the scroll stops, the boss fires back, and it goes wild at half health).
+
 ### Smaller examples
 
 A representative snippet — a function with a `REF` parameter and an early `RETURN`, scanning an array for the first zero:
@@ -854,6 +858,10 @@ DATA 62, 42, 205, 162, 0, ...
 - **純BASIC twin** — [`examples/vstg-basic.msxb`](examples/vstg-basic.msxb) は*同じゲーム*を FAST も ASM も使わず素のBASICで書いたもの：オブジェクトごとに `PUT SPRITE`、毎フレーム二重ループで当たり判定。読めるが意図的に遅い（~9fps）——この差こそが学びで、`highway` の対と同じ狙いです。
 
 共有の BGM ライブラリは [`examples/lib/vstg-bgm.msxb`](examples/lib/vstg-bgm.msxb)。このサンプルは、構造化BASICで書いた turbo R の戦艦STG **[零の咆哮（BattleshipProtoR）](https://github.com/suzuki-black/BattleshipProtoR)** の元になったプロトタイプを、公開用に改良したものです。
+
+### 目玉サンプル #4 — 中ボス戦（「真 零の咆哮」に少し近づけて）
+
+[`examples/vstg-boss-basic.msxb`](examples/vstg-boss-basic.msxb) は純BASIC版を発展させた小さな**中ボス戦モード**です。海パートを抜けると**スクロールが止まり**、大型戦艦が出現。**砲座3基**（各数発）を全部潰すとクリア——砲座は**自機を狙って撃ち返し**、残り1基になると手負いで発射が速くなります。全撃破で `GEKIHA!!` ＋ボーナス、3回被弾で `GAME OVER`。毎フレームの処理は ASM 無しの素のBASIC（オブジェクトごとに `PUT SPRITE`）のままで、純BASICの予算内に収めています。仕掛けは憶測ではなく、作者自身の **[真 零の咆哮（ZeroNoHoukouR）](https://github.com/suzuki-black/ZeroNoHoukouR)** の中ボス戦（各面に1体・スクロール停止・撃ち返し・耐久半分で手負い）から抽出したものです。
 
 ### 小さなサンプル
 

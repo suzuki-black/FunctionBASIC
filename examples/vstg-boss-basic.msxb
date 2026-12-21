@@ -1,0 +1,365 @@
+' ============================================================
+'  vstg-boss-basic.msxb --- 縦STG 中ボス戦モード (純BASIC / SCREEN 5)
+'  Mid-boss battle mode, pure MSX-BASIC.
+' ------------------------------------------------------------
+'  vstg-basic.msxb の発展形。「真 零の咆哮」(ZeroNoHoukouR) の
+'  中ボス戦に着想を得た骨子版。海パートの後スクロールが止まり、
+'  大型戦艦が出現。破壊可能な砲座3基を全部潰すとクリア。砲座は
+'  自機を狙って撃ち返し、残り1基で手負い(発射が速くなる)。
+'
+'  A pure-BASIC "mid-boss battle": survive the sea run, then the
+'  scroll halts and a battleship appears. Knock out all 3 gun
+'  turrets to win; they shoot back, and turn fiercer at the end.
+'  Inspired by SHIN ZERO NO HOUKOU (the author's own turbo R STG).
+'
+'  そうさ / CONTROLS: 左右=移動 / left-right = move, スペース=発射 / fire
+'  対応機種 / MACHINE: MSX2 / MSX2+ / turbo R (SCREEN 5)
+' ============================================================
+INCLUDE "lib/vstg-bgm.msxb"
+
+CONST NB% = 6                     ' 自機弾の最大数 / max player bullets
+CONST NT% = 3                     ' 砲座の数 / gun turrets
+CONST NG% = 4                     ' 砲座の弾(撃ち返し) / boss return bullets
+CONST PLY% = 176                  ' 自機のY(固定) / player Y
+CONST BSPD% = 6                   ' 自機弾の速さ / player bullet speed
+
+GLOBAL BX%
+GLOBAL BY%
+GLOBAL BA%
+GLOBAL TX%
+GLOBAL TY%
+GLOBAL TH%
+GLOBAL GX%
+GLOBAL GY%
+GLOBAL GA%
+GLOBAL GVX%
+GLOBAL GVY%
+GLOBAL SCORE%
+GLOBAL PX%
+GLOBAL FCD%
+DIM BX%(NB%)                      ' 自機弾 / player bullets
+DIM BY%(NB%)
+DIM BA%(NB%)
+DIM TX%(NT%)                      ' 砲座 X/Y/HP / turrets: x, y, hp
+DIM TY%(NT%)
+DIM TH%(NT%)
+DIM GX%(NG%)                      ' 砲座の弾 / boss bullets: x, y, active, vx, vy
+DIM GY%(NG%)
+DIM GA%(NG%)
+DIM GVX%(NG%)
+DIM GVY%(NG%)
+
+' DATA 32バイトをスプライトパターン N へ / read 32 DATA bytes into sprite N.
+FUNCTION BUILD_SPRITE(N)
+    PAT$ = ""
+    FOR I = 1 TO 32
+        READ B
+        PAT$ = PAT$ + CHR$(B)
+    NEXT I
+    SPRITE$(N) = PAT$
+END FUNCTION
+
+' スコア5桁を数字スプライト(plane 15-19)で表示 / draw the 5-digit score.
+FUNCTION DRAW_SCORE()
+    GLOBAL SCORE%
+    STMP% = SCORE%
+    FOR K% = 0 TO 4
+        DG% = STMP% MOD 10
+        PUT SPRITE 19 - K%, (8 + (4 - K%) * 8, 8), 15, 3 + DG%
+        STMP% = STMP% \ 10
+    NEXT K%
+END FUNCTION
+
+' SCREEN 5 のビットマップに文字を1行描く / print one text line onto the SC5 bitmap.
+FUNCTION SHOW_MSG(MX%, MY%, M$)
+    PSET (MX%, MY%), 15
+    OPEN "GRP:" FOR OUTPUT AS #1
+    PRINT #1, M$
+    CLOSE #1
+END FUNCTION
+
+' 自機移動 / move the player ship (plane 0).
+FUNCTION MOVE_PLAYER()
+    GLOBAL PX%
+    ST% = STICK(0)
+    IF ST% > 1 AND ST% < 5 THEN
+        PX% = PX% - 3
+    END IF
+    IF ST% > 5 THEN
+        PX% = PX% + 3
+    END IF
+    IF PX% < 0 THEN
+        PX% = 0
+    END IF
+    IF PX% > 240 THEN
+        PX% = 240
+    END IF
+    PUT SPRITE 0, (PX%, PLY%), 15, 0
+END FUNCTION
+
+' 発射(クールダウン付き) / fire a bullet with a short cooldown.
+FUNCTION FIRE()
+    GLOBAL PX%
+    GLOBAL FCD%
+    GLOBAL BA%
+    GLOBAL BX%
+    GLOBAL BY%
+    IF FCD% > 0 THEN
+        FCD% = FCD% - 1
+    END IF
+    IF STRIG(0) <> 0 AND FCD% = 0 THEN
+        SL% = 0
+        FOR I = 1 TO NB%
+            IF BA%(I) = 0 AND SL% = 0 THEN
+                SL% = I
+            END IF
+        NEXT I
+        IF SL% > 0 THEN
+            BA%(SL%) = 1
+            BX%(SL%) = PX%
+            BY%(SL%) = PLY% - 8
+            FCD% = 6
+        END IF
+    END IF
+END FUNCTION
+
+' 自機弾 移動/描画 / move and draw the player bullets.
+FUNCTION MOVE_BULLETS()
+    GLOBAL BA%
+    GLOBAL BX%
+    GLOBAL BY%
+    FOR I = 1 TO NB%
+        IF BA%(I) = 1 THEN
+            BY%(I) = BY%(I) - BSPD%
+            IF BY%(I) < 0 THEN
+                BA%(I) = 0
+                PUT SPRITE I, (0, 212), 11, 1
+            ELSE
+                PUT SPRITE I, (BX%(I), BY%(I)), 11, 1
+            END IF
+        END IF
+    NEXT I
+END FUNCTION
+
+' ---------------- MAIN ----------------
+SCREEN 5, 2
+COLOR 15, 0, 0
+CLS
+
+' 絵柄0=自機 / 1=弾 / 2=砲座(戦艦絵柄を流用) / 3-12=数字0-9
+RESTORE SPR_DATA
+FOR I = 0 TO 12
+    D = BUILD_SPRITE(I)
+NEXT I
+
+' --- 初期化 / init ---
+PX% = 120
+SCORE% = 0
+FCD% = 0
+FOR I = 1 TO NB%
+    BA%(I) = 0
+NEXT I
+FOR I = 1 TO NG%
+    GA%(I) = 0
+NEXT I
+D = DRAW_SCORE()
+R = BGM_LOAD()
+BGM_I% = 0
+
+' ===== 海パート(導入) / sea run (intro) =====
+FOR Y = 0 TO 240 STEP 16
+    LINE (0, Y)-(255, Y), 4
+NEXT Y
+D = SHOW_MSG(80, 88, "WARNING")
+VOFS% = 0
+FOR F = 1 TO 150
+    IF PLAY(0) = 0 THEN
+        PLAY BGM_A$(BGM_I%)
+        BGM_I% = BGM_I% + 1
+        IF BGM_I% >= BGM_NB% THEN
+            BGM_I% = 0
+        END IF
+    END IF
+    VOFS% = (VOFS% - 1) AND 255
+    VDP(23) = VOFS%
+    D = MOVE_PLAYER()
+    D = FIRE()
+    D = MOVE_BULLETS()
+NEXT F
+
+' ===== 中ボス(大型戦艦) / mid-boss (battleship). スクロール停止 =====
+VDP(23) = 0
+CLS
+FOR Y = 0 TO 208 STEP 24
+    LINE (0, Y)-(255, Y), 4                 ' 静止した海 / static sea
+NEXT Y
+LINE (64, 20)-(192, 150), 14, BF            ' 艦体 / hull
+LINE (64, 20)-(192, 150), 7, B
+LINE (64, 64)-(192, 64), 7                  ' 甲板ライン / deck lines
+LINE (64, 108)-(192, 108), 7
+LINE (116, 6)-(140, 20), 8, BF              ' 艦橋 / bridge
+
+TX%(1) = 92
+TY%(1) = 40
+TX%(2) = 164
+TY%(2) = 40
+TX%(3) = 128
+TY%(3) = 100
+FOR J = 1 TO NT%
+    TH%(J) = 4                              ' 砲座HP / turret HP
+    PUT SPRITE 6 + J, (TX%(J), TY%(J)), 8, 2
+NEXT J
+
+BOSSALIVE% = NT%
+LIVES% = 3
+WOUND% = 0
+TFCD% = 30
+INV% = 0
+
+WHILE BOSSALIVE% > 0 AND LIVES% > 0
+    IF PLAY(0) = 0 THEN
+        PLAY BGM_A$(BGM_I%)
+        BGM_I% = BGM_I% + 1
+        IF BGM_I% >= BGM_NB% THEN
+            BGM_I% = 0
+        END IF
+    END IF
+
+    D = MOVE_PLAYER()
+    D = FIRE()
+    D = MOVE_BULLETS()
+
+    ' --- 砲座の撃ち返し(自機狙い) / turret return fire, aimed at the player ---
+    TFCD% = TFCD% - 1
+    IF TFCD% <= 0 THEN
+        GS% = 0
+        FOR I = 1 TO NG%
+            IF GA%(I) = 0 AND GS% = 0 THEN
+                GS% = I
+            END IF
+        NEXT I
+        SRC% = 0
+        FOR J = 1 TO NT%
+            IF TH%(J) > 0 AND SRC% = 0 THEN
+                SRC% = J
+            END IF
+        NEXT J
+        IF GS% > 0 AND SRC% > 0 THEN
+            DX% = PX% - TX%(SRC%)
+            DY% = PLY% - TY%(SRC%)
+            DST% = ABS(DX%) + ABS(DY%)
+            IF DST% < 1 THEN
+                DST% = 1
+            END IF
+            GA%(GS%) = 1
+            GX%(GS%) = TX%(SRC%)
+            GY%(GS%) = TY%(SRC%)
+            GVX%(GS%) = DX% * 4 \ DST%
+            GVY%(GS%) = DY% * 4 \ DST%
+            IF GVY%(GS%) < 1 THEN
+                GVY%(GS%) = 1
+            END IF
+        END IF
+        IF WOUND% = 1 THEN
+            TFCD% = 10
+        ELSE
+            TFCD% = 24
+        END IF
+    END IF
+
+    ' --- 砲座の弾 移動/描画/被弾 / move boss bullets, draw, check player hit ---
+    FOR I = 1 TO NG%
+        IF GA%(I) = 1 THEN
+            GX%(I) = GX%(I) + GVX%(I)
+            GY%(I) = GY%(I) + GVY%(I)
+            IF GY%(I) > 206 OR GX%(I) < 0 OR GX%(I) > 248 THEN
+                GA%(I) = 0
+                PUT SPRITE 9 + I, (0, 212), 8, 1
+            ELSE
+                PUT SPRITE 9 + I, (GX%(I), GY%(I)), 8, 1
+                IF INV% = 0 AND ABS(GX%(I) - PX%) < 10 AND ABS(GY%(I) - PLY%) < 10 THEN
+                    GA%(I) = 0
+                    PUT SPRITE 9 + I, (0, 212), 8, 1
+                    LIVES% = LIVES% - 1
+                    INV% = 30
+                END IF
+            END IF
+        END IF
+    NEXT I
+    IF INV% > 0 THEN
+        INV% = INV% - 1
+    END IF
+
+    ' --- 自機弾 x 砲座 / player bullets vs turrets ---
+    FOR I = 1 TO NB%
+        IF BA%(I) = 1 THEN
+            FOR J = 1 TO NT%
+                IF TH%(J) > 0 AND ABS(BX%(I) - TX%(J)) < 14 AND ABS(BY%(I) - TY%(J)) < 14 THEN
+                    BA%(I) = 0
+                    PUT SPRITE I, (0, 212), 11, 1
+                    TH%(J) = TH%(J) - 1
+                    SCORE% = SCORE% + 10
+                    IF TH%(J) <= 0 THEN
+                        PUT SPRITE 6 + J, (0, 212), 8, 2
+                        BOSSALIVE% = BOSSALIVE% - 1
+                        SCORE% = SCORE% + 100
+                        IF BOSSALIVE% <= 1 THEN
+                            WOUND% = 1
+                        END IF
+                    END IF
+                    D = DRAW_SCORE()
+                END IF
+            NEXT J
+        END IF
+    NEXT I
+WEND
+
+' ===== 結果 / result =====
+FOR I = 1 TO NG%
+    PUT SPRITE 9 + I, (0, 212), 8, 1
+NEXT I
+IF LIVES% <= 0 THEN
+    D = SHOW_MSG(96, 92, "GAME OVER")
+END IF
+IF BOSSALIVE% <= 0 THEN
+    SCORE% = SCORE% + 500
+    D = DRAW_SCORE()
+    D = SHOW_MSG(104, 76, "GEKIHA!!")
+    D = SHOW_MSG(80, 92, "BATTLESHIP SUNK")
+END IF
+FOR W = 1 TO 4000
+NEXT W
+
+' ===== スプライトパターン(vstg-basic と同一) / sprite patterns =====
+DATASET SPR_DATA
+' pattern0 = 自機 / player
+DATA &H01,&H01,&H03,&H03,&H07,&H07,&H0F,&H1F,&H3F,&H7F,&HFF,&HFF,&H33,&H33,&H00,&H00
+DATA &H80,&H80,&HC0,&HC0,&HE0,&HE0,&HF0,&HF8,&HFC,&HFE,&HFF,&HFF,&HCC,&HCC,&H00,&H00
+' pattern1 = 弾 / bullet
+DATA &H01,&H01,&H01,&H01,&H01,&H01,&H01,&H01,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H80,&H80,&H80,&H80,&H80,&H80,&H80,&H80,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+' pattern2 = 砲座(戦艦シルエット流用) / turret (battleship silhouette reused)
+DATA &H00,&H00,&H00,&H03,&H03,&H07,&H3F,&H7F,&HFF,&HFF,&H7F,&H3F,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&HC0,&HC0,&HE0,&HFC,&HFE,&HFF,&HFF,&HFE,&HFC,&H00,&H00,&H00,&H00
+' pattern3-12 = 数字0-9 / digits 0-9
+DATA &H3C,&H66,&H6E,&H76,&H66,&H66,&H3C,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H18,&H38,&H18,&H18,&H18,&H18,&H7E,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H3C,&H66,&H06,&H0C,&H30,&H60,&H7E,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H3C,&H66,&H06,&H1C,&H06,&H66,&H3C,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H0C,&H1C,&H3C,&H6C,&H7E,&H0C,&H0C,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H7E,&H60,&H7C,&H06,&H06,&H66,&H3C,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H1C,&H30,&H60,&H7C,&H66,&H66,&H3C,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H7E,&H06,&H0C,&H18,&H30,&H30,&H30,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H3C,&H66,&H66,&H3C,&H66,&H66,&H3C,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H3C,&H66,&H66,&H3E,&H06,&H0C,&H38,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+DATA &H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00,&H00
+END DATASET
